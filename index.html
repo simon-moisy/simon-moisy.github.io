@@ -172,7 +172,7 @@ document.addEventListener('DOMContentLoaded', async function() {
   /* analytics:begin */
   // Runs post-swap: the authored <head> no longer exists by this point.
   //
-  // The pageview is POSTed directly rather than by loading Umami's script.js.
+  // Events are POSTed directly rather than by loading Umami's script.js.
   // A blocked script tag fires a resource `error` event, and the error sink at
   // the top of this handler listens with capture:true — so on any visitor
   // running an ad blocker (cloud.umami.is is on the standard lists) a tracker
@@ -180,25 +180,50 @@ document.addEventListener('DOMContentLoaded', async function() {
   // window-to-target, so an onerror on the tag itself fires too late to stop
   // it. A rejected fetch raises no error event at all, and is caught here.
   if (location.hostname === 'simon-moisy.github.io') {
-    try {
-      fetch('https://gateway.umami.is/api/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        keepalive: true,
-        body: JSON.stringify({
-          type: 'event',
-          payload: {
-            website: '2aecdaeb-50d5-4328-abe3-cd4d9ed921a1',
-            hostname: location.hostname,
-            url: location.pathname + location.search,
-            referrer: document.referrer,
-            title: document.title,
-            language: navigator.language,
-            screen: screen.width + 'x' + screen.height
-          }
-        })
-      }).catch(function () {});
-    } catch (e) {}
+    var __send = function (extra) {
+      try {
+        var payload = {
+          website: '2aecdaeb-50d5-4328-abe3-cd4d9ed921a1',
+          hostname: location.hostname,
+          url: location.pathname + location.search,
+          referrer: document.referrer,
+          title: document.title,
+          language: navigator.language,
+          screen: screen.width + 'x' + screen.height
+        };
+        for (var k in extra) payload[k] = extra[k];
+        fetch('https://gateway.umami.is/api/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
+          body: JSON.stringify({ type: 'event', payload: payload })
+        }).catch(function () {});
+      } catch (e) {}
+    };
+
+    // Pageview: no `name`, which is what makes it a pageview to Umami.
+    __send({});
+
+    // Section clicks. The navbar "tabs" are plain in-page anchors (href="#work"
+    // …), so they cause no navigation and no second pageview — without this
+    // they are invisible in the dashboard. Each carries data-spy with the
+    // section id, which the builder also uses for the scroll-spy underline, so
+    // it is a stable hook and the template needs no edit.
+    //
+    // Delegated on document because the nav is re-rendered by the app; a
+    // listener bound to the links themselves would be dropped. Capture:true so
+    // it still fires if the handler calls stopPropagation.
+    //
+    // Scrolling past a section is NOT counted — only a deliberate click on the
+    // nav. Keep it that way: a scroll-depth event per section would outnumber
+    // the pageviews and drown the signal.
+    document.addEventListener('click', function (e) {
+      try {
+        var el = e.target && e.target.closest && e.target.closest('[data-spy]');
+        if (!el) return;
+        __send({ name: 'section', data: { section: el.getAttribute('data-spy') } });
+      } catch (err) {}
+    }, true);
   }
   /* analytics:end */
 });
